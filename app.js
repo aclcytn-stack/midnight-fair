@@ -111,9 +111,8 @@ function wheel(){
 function vRoom(){
   const rk=ranking(),tt=titles(),dn=d=>okMs(d).length;
   if(after())return vResult(rk,tt);
-  return `<div class="stack big">${wheel()}<button class="btn wide" data-a="invite">ชวนเพื่อนเข้าห้อง</button>
+  return `<div class="stack big">${wheel()}<div class="stack"><button class="btn wide" data-a="invite">ชวนเพื่อนเข้าห้อง</button><button class="btn line wide" data-a="rules">อ่านกติกา</button></div>
   <section><h2>คะแนนตอนนี้</h2><ol class="list">${rk.map(({d,p})=>`<li>${face(d,'s'+(isOn(d.id)?'':' off'))}<span class="nm">${esc(d.name)}${d.id===R.id?' (คุณ)':''}<small>ทำภารกิจแล้ว ${dn(d)} ข้อ${(tt[d.id]||[]).length?` ชนะโหวต ${tt[d.id].length} ครั้ง`:''}</small></span><span class="pts">${p}</span></li>`).join('')}</ol></section>
-  <section><h2>กติกาหาแชมป์</h2><ul class="rules"><li>แชมป์มีคนเดียว คือคนที่แต้มสูงสุดตอนเที่ยงคืน</li><li>ทำภารกิจสำเร็จแล้วกดรับแต้มเอง เล่นกันแบบเชื่อใจ</li><li>จับโป๊ะถูกได้ 2 แต้ม ผิดหัก 1 ส่วนโหวตลับไม่คิดแต้ม</li><li>แต้มเท่ากันดูจำนวนภารกิจ แล้วจำนวนจับโป๊ะ แล้วจำนวนชนะโหวต ถ้ายังเท่ากันระบบจับสลาก</li></ul></section>
   <p class="soft small">เปิดหน้านี้ไว้ก่อนเที่ยงคืนสัก 1 นาที ทุกเครื่องจะนับถอยหลังพร้อมกัน</p>
   <button class="btn line slim" data-a="more">ตั้งค่าห้อง</button></div>`}
 const canKick=d=>score(d)===0&&!isOn(d.id);
@@ -175,7 +174,7 @@ function joinScreen(){
     R.id=d.id;R.docs[d.id]=d;deal(d);enter()};
   renderJoinList()}
 function renderJoinList(){const w=$('#who');if(w)paint(w,people().length?`<p style="margin-bottom:8px">เคยเข้าห้องนี้แล้ว แตะชื่อตัวเองเพื่อกลับเข้ามา</p><div class="pick">${people().map(d=>`<button data-a="iam" data-v="${d.id}">${face(d,'s')}<span>${esc(d.name)}</span></button>`).join('')}</div>`:`<p class="soft small">${net&&net.up?'ยังไม่มีใครในห้อง คุณมาคนแรก':'กำลังต่อห้องกลาง'}</p>`)}
-function enter(){joining=false;tab='room';$('#main')._h=null;const d=me();if(d.ms.length<3)deal(d);d.v++;save();net.send('p/'+d.id,d,true);beat();if(!DEMO)LS.set('mf:last',R.code);render();scrollTo(0,0);tick()}
+function enter(){joining=false;tab='room';$('#main')._h=null;const d=me();if(d.ms.length<3)deal(d);d.v++;save();net.send('p/'+d.id,d,true);beat();if(!DEMO)LS.set('mf:last',R.code);render();scrollTo(0,0);tick();firstRules()}
 
 /* ---------- แผ่นเด้ง ---------- */
 const sheet=$('#sheet');
@@ -187,6 +186,9 @@ const closeBtn='<button class="btn line wide" data-a="close">ปิด</button>'
 function sheetInvite(){show(`<div class="stack"><h2>ให้เพื่อนสแกน</h2><div class="qr" style="color:var(--ink)">${qrSvg(link())}</div><p class="code">${esc(R.code)}</p><button class="btn wide" data-a="share">ส่งลิงก์ให้เพื่อน</button><button class="btn line wide" data-a="copy">คัดลอกลิงก์</button>${closeBtn}</div>`)}
 function sheetAccused(p,a,open){const d=me();if(!open)return show(`<div class="stack"><h2>${esc(p.name)} จับโป๊ะคุณ</h2><p>ให้${esc(p.name)}พูดออกมาก่อนว่าคิดว่าคุณแอบทำอะไรอยู่ แล้วหันจอหนีก่อนเปิดดูตั๋วของตัวเอง</p><button class="btn wide" data-a="ready" data-v="${esc(p.id)}" data-w="${esc(a.id)}">เปิดตั๋วของฉัน</button></div>`,true);
   show(`<div class="stack"><h2>ทายถูกไหม</h2><p>ถ้าตรงกับตั๋วใบไหน แตะใบนั้นตามจริง</p>${openMs(d).map(({m,i})=>`<button class="tk" data-a="caught" data-v="${i}" data-w="${esc(a.id)}">${esc(mText(m))}</button>`).join('')}<button class="btn wide" data-a="wrong" data-w="${esc(a.id)}">ทายผิด รอดตัว</button></div>`,true)}
+function sheetRules(){show(`<div class="stack"><h2 tabindex="-1" autofocus>กติกา</h2><p>แต้มเยอะสุดตอนเที่ยงคืนเป็นแชมป์ มีคนเดียว</p><ul class="rules"><li><b>ภารกิจ</b> มีตั๋วลับคนละ 3 ใบ ห้ามบอกใคร ทำสำเร็จแล้วกดรับแต้ม ได้ใบใหม่มาแทน</li><li><b>จับโป๊ะ</b> กดชื่อเพื่อน แล้วพูดว่าเขาแอบทำอะไร ทายถูกได้ 2 แต้ม ผิดหัก 1</li><li><b>โหวตลับ</b> เล่นขำ ๆ ไม่คิดแต้ม</li><li><b>แต้มเท่ากัน</b> เกมดูจำนวนภารกิจ จับโป๊ะ แล้วชนะโหวต ถ้ายังเท่ากันจับสลาก</li><li><b>เชื่อใจกัน</b> ทำจริงค่อยกด โดนจับถูกก็ยอมรับ ตอนจบทุกคนเห็นภารกิจของกันหมด</li></ul><button class="btn wide" data-a="close">เข้าใจแล้ว</button></div>`)}
+/* ขึ้นให้อ่านเองครั้งเดียวต่อเครื่องต่อห้อง ห้องทดลองและหลังเที่ยงคืนไม่ขึ้น */
+function firstRules(){if(R.rd||DEMO||MID-Date.now()<30000)return;R.rd=true;save();sheetRules()}
 function sheetMore(){const off=people().filter(d=>d.id!==R.id&&canKick(d));show(`<div class="stack"><h2>ตั้งค่าห้อง</h2><p class="soft">ห้อง ${esc(R.code)}</p>${off.length?`<p>เอาชื่อที่เข้าซ้ำหรือไม่ได้มาออก คนที่มีแต้มแล้วเอาออกไม่ได้</p><ul class="list">${off.map(d=>`<li>${face(d,'s')}<span class="nm">${esc(d.name)}</span><button class="btn line slim" data-a="kick" data-v="${d.id}">เอาออก</button></li>`).join('')}</ul>`:''}<button class="btn line wide" data-a="leave">ออกจากห้องนี้</button>${closeBtn}</div>`)}
 
 /* ---------- ปุ่ม ---------- */
@@ -194,7 +196,7 @@ const A={
   create(){go(newCode())},goto(v){go(cleanCode(v))},demo(){go(newCode(),Date.now()+75000)},
   iam(v){R.id=v;enter()},
   tab(v){tab=v;peek=-1;render();scrollTo(0,0)},
-  close(){sheet.close()},invite(){sheetInvite()},more(){sheetMore()},
+  close(){sheet.close()},invite(){sheetInvite()},more(){sheetMore()},rules(){sheetRules()},
   async share(){const u=link();if(navigator.share)try{await navigator.share({title:'งานวัดเที่ยงคืน 2027',text:'เข้าห้องเล่นเกมสิ้นปีด้วยกัน',url:u})}catch(e){if(e.name!=='AbortError')A.copy()}else A.copy()},
   async copy(){const u=link();try{await navigator.clipboard.writeText(u);toast('คัดลอกลิงก์แล้ว วางในแชตได้เลย')}catch(e){prompt('คัดลอกลิงก์นี้',u)}},
   next(){if(R.s.n&&!R.s.st&&people().some(d=>d.votes[R.s.n]))return;setS({n:R.s.n+1,st:0,cu:{...R.s.cu}})},
@@ -272,11 +274,11 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 /* ---------- เริ่ม ---------- */
 async function boot(){
   const code=cleanCode(decodeURIComponent(location.hash.slice(1)));if(code.length!==8)return landing();
-  const old=LS.get('mf:'+code)||{};R={code,id:old.id||null,docs:{},s:cleanS(old.s)||{n:0,st:0,cu:{}},seen:!!old.seen};
+  const old=LS.get('mf:'+code)||{};R={code,id:old.id||null,docs:{},s:cleanS(old.s)||{n:0,st:0,cu:{}},seen:!!old.seen,rd:!!old.rd};
   for(const d of Object.values(obj(old.docs))){const k=cleanDoc(d);if(k)R.docs[k.id]=k}
   deck=shuffle(Q.keys(),seedRng(code));net=new Net(code,handlers);
   if(!window.crypto||!crypto.subtle){$('#main').innerHTML='<p>เบราว์เซอร์นี้เล่นไม่ได้ ลองเปิดด้วย Chrome หรือ Safari</p>';return}
-  if(me()&&!me().gone){joining=false;render();tick()}else{R.id=null;joinScreen()}
+  if(me()&&!me().gone){joining=false;render();tick();firstRules()}else{R.id=null;joinScreen()}
   await net.start()}
 addEventListener('hashchange',()=>location.reload());
 boot();
