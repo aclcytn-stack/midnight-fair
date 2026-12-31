@@ -53,5 +53,6 @@ class Net{
   linkUp(l){this.on.change();this.on.up(l)}
   async seal(o){const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},this.key,enc.encode(JSON.stringify(o)))),r=new Uint8Array(12+c.length);r.set(iv);r.set(c,12);return r}
   async incoming(l,path,p){if(p.length<13)return;try{const o=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:p.slice(0,12)},this.key,p.slice(12))));this.on.msg(l,path,o)}catch(e){}}
-  async send(path,o,retain,only){const p=await this.seal(o);for(const l of only?[only]:this.links)l.pub(this.T+'/'+path,p,retain)}
+  /* กุญแจยังไม่พร้อมก็ข้ามไป: ตอนต่อห้องกลางติด handlers.up จะส่งข้อมูลล่าสุดของทุกคนให้ครบเอง */
+  async send(path,o,retain,only){if(!this.key)return;const p=await this.seal(o);for(const l of only?[only]:this.links)l.pub(this.T+'/'+path,p,retain)}
 }
