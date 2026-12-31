@@ -20,11 +20,10 @@ const save=()=>LS.set('mf:'+R.code,R);
 const obj=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:{};
 function cleanDoc(d){
   if(!d||!/^[a-z0-9]{6,20}$/.test(d.id)||typeof d.name!=='string'||!d.name.trim()||!Number.isFinite(d.v))return null;
-  return{id:d.id,name:[...d.name].slice(0,16).join(''),c:(d.c|0)&7,v:d.v,t:+d.t||0,votes:obj(d.votes),sw:d.sw|0,gone:!!d.gone,f:Number.isInteger(d.f)?d.f:-1,rs:obj(d.rs),
-    ms:(Array.isArray(d.ms)?d.ms:[]).slice(0,300).filter(m=>m&&M[m.k]).map(m=>({k:m.k,to:String(m.to||''),s:(m.s|0)===4?1:m.s|0})),
-    acc:(Array.isArray(d.acc)?d.acc:[]).slice(0,200).filter(a=>a&&a.id&&a.to).map(a=>({id:String(a.id),to:String(a.to)}))}}
-const cleanS=s=>s&&Number.isInteger(s.n)&&s.n>=0?{n:s.n,st:s.st?1:0,cu:Object.fromEntries(Object.entries(obj(s.cu)).map(([k,v])=>[k,[...String(v)].slice(0,90).join('')]))}:null;
-const cmpS=(a,b)=>a.n-b.n||(x=>x[0]===x[1]?0:x[0]>x[1]?1:-1)([a.cu[a.n]||'',b.cu[b.n]||''])||a.st-b.st;
+  return{id:d.id,name:[...d.name].slice(0,16).join(''),c:(d.c|0)&7,v:d.v,t:+d.t||0,votes:obj(d.votes),sw:d.sw|0,gone:!!d.gone,f:Number.isInteger(d.f)?d.f:-1,
+    ms:(Array.isArray(d.ms)?d.ms:[]).slice(0,300).filter(m=>m&&M[m.k]).map(m=>({k:m.k,to:String(m.to||''),s:[0,1,3,3,1][m.s|0]||0}))}}
+const cleanS=s=>s&&Number.isInteger(s.n)&&s.n>=0?{n:s.n,st:s.st?1:0,r:Math.max(0,Math.min(s.n,Number.isInteger(s.r)?s.r:after()?0:s.st?s.n:s.n-1)),cu:Object.fromEntries(Object.entries(obj(s.cu)).map(([k,v])=>[k,[...String(v)].slice(0,90).join('')]))}:null;
+const cmpS=(a,b)=>a.n-b.n||(x=>x[0]===x[1]?0:x[0]>x[1]?1:-1)([a.cu[a.n]||'',b.cu[b.n]||''])||a.st-b.st||a.r-b.r;
 let healT;
 const heal=()=>{clearTimeout(healT);healT=setTimeout(()=>{if(me())net.send('p/'+R.id,me(),true)},900)};
 function takeDoc(d){
@@ -32,7 +31,9 @@ function takeDoc(d){
   if(cur&&cur.v>=d.v){if(cur.v>d.v&&d.id===R.id)heal();return}
   R.docs[d.id]=d;if(d.id===R.id&&d.gone){d.gone=false;d.v++;heal()}
   changed()}
-function takeS(s){s=cleanS(s);if(!s)return;if(cmpS(s,R.s)>0){const old=R.s;R.s=s;if(s.n!==old.n)buzz(40);changed()}}
+function takeS(s){s=cleanS(s);if(!s)return;const old=R.s,r=Math.max(s.r,old.r);
+  if(cmpS(s,old)>0)R.s={...s,r};else if(r>old.r)R.s={...old,r};else return;
+  if(cmpS(R.s,s)>0)net.send('s',R.s,true);if(R.s.n!==old.n)buzz(40);changed()}
 function upd(fn){const d=me();if(!d)return;fn(d);d.v++;net.send('p/'+d.id,d,true);changed()}
 function setS(s){if(cmpS(s,R.s)<=0)return;R.s=s;net.send('s',s,true);changed()}
 let saveT;
@@ -54,15 +55,19 @@ const handlers={
 /* ---------- กติกา ---------- */
 const qText=n=>R.s.cu[n]||Q[deck[(n-1)%deck.length]];
 const shown=()=>R.s.n-(R.s.st?0:1);
-function tally(n){const c={};for(const d of people()){const to=d.votes[n];if(to&&R.docs[to]&&!R.docs[to].gone)c[to]=(c[to]||0)+1}return Object.entries(c).sort((a,b)=>b[1]-a[1])}
+/* นับเสียงของทุกคนที่เคยโหวต รวมคนที่ออกจากห้องแล้ว แต้มของคนอื่นจะได้ไม่เปลี่ยนย้อนหลัง */
+function tally(n){const c={};for(const d of Object.values(R.docs)){const to=d.votes[n];if(to&&R.docs[to])c[to]=(c[to]||0)+1}return Object.entries(c).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1))}
 const winners=n=>{const t=tally(n);return t.length?t.filter(x=>x[1]===t[0][1]).map(x=>x[0]):[]};
 function titles(){const o={};for(let n=1;n<=shown();n++)for(const w of winners(n))(o[w]=o[w]||[]).push(n);return o}
 const okMs=d=>d.ms.filter(m=>m.s===1);
-const catches=d=>d.acc.filter(a=>(R.docs[a.to]||{rs:{}}).rs[a.id]===1).length;
-function score(d){let s=okMs(d).reduce((a,m)=>a+M[m.k][1],0);for(const a of d.acc){const r=(R.docs[a.to]||{rs:{}}).rs[a.id];if(r===1)s+=2;else if(r===0)s-=1}return s}
-/* แต้มเท่ากัน: จำนวนภารกิจ > จำนวนจับโป๊ะ > ชนะโหวต > จับสลากจากรหัสห้อง ทุกเครื่องได้ผลเดียวกัน */
-const TIE=['จำนวนภารกิจที่สำเร็จ','จำนวนครั้งที่จับโป๊ะได้','จำนวนครั้งที่ชนะโหวต','การจับสลากของระบบ'];
-function ranking(){const tt=titles();return people().map(d=>{const p=score(d);return{d,p,k:[p,okMs(d).length,catches(d),(tt[d.id]||[]).length,seedRng(R.code+d.id)()]}}).sort((a,b)=>{for(let i=0;i<5;i++)if(a.k[i]!==b.k[i])return b.k[i]-a.k[i];return a.d.id<b.d.id?-1:1})}
+/* ทายใจวง: โหวตตรงกับคำตอบอันดับหนึ่งที่มีคนเลือกอย่างน้อย 2 คน ได้ 1 แต้ม เฉพาะ 20 ข้อแรกที่เฉลยก่อนเที่ยงคืน */
+const VMAX=20,scored=n=>n<=VMAX&&n<=R.s.r,hit=(d,n)=>scored(n)&&(tally(n)[0]||[0,0])[1]>1&&winners(n).includes(d.votes[n]);
+const openVote=()=>setS({...R.s,st:1,r:after()?R.s.r:R.s.n});
+function votePts(d){let c=0;for(let n=1;n<=Math.min(VMAX,R.s.r);n++)if(hit(d,n))c++;return c}
+const score=d=>okMs(d).reduce((a,m)=>a+M[m.k][1],0)+votePts(d);
+/* แต้มเท่ากัน: จำนวนภารกิจ แล้วจับสลากจากรหัสห้อง ทุกเครื่องได้ผลเดียวกัน */
+const TIE=['จำนวนภารกิจที่สำเร็จ','การจับสลากของระบบ'];
+function ranking(){return people().map(d=>{const p=score(d);return{d,p,k:[p,okMs(d).length,seedRng(R.code+d.id)()]}}).sort((a,b)=>{for(let i=0;i<3;i++)if(a.k[i]!==b.k[i])return b.k[i]-a.k[i];return a.d.id<b.d.id?-1:1})}
 
 const mText=m=>M[m.k][0].replace('{x}',(R.docs[m.to]||{name:'เพื่อนคนไหนก็ได้'}).name);
 function draw(d){
@@ -77,16 +82,8 @@ let revT=null;
 function autoReveal(){
   if(!R.s.n||R.s.st||!me()){clearTimeout(revT);revT=null;return}
   const on=people().filter(d=>isOn(d.id)),ok=on.length>1&&on.every(d=>d.votes[R.s.n]);
-  if(ok&&!revT){const n=R.s.n;revT=setTimeout(()=>{revT=null;if(R.s.n===n&&!R.s.st&&people().filter(d=>isOn(d.id)).every(d=>d.votes[n]))setS({...R.s,st:1})},1600)}
+  if(ok&&!revT){const n=R.s.n;revT=setTimeout(()=>{revT=null;if(R.s.n===n&&!R.s.st&&people().filter(d=>isOn(d.id)).every(d=>d.votes[n]))openVote()},1600)}
   if(!ok){clearTimeout(revT);revT=null}}
-let knownAcc=null;
-function watchAcc(){
-  const d=me();if(!d)return;
-  const now={};for(const a of d.acc){const r=(R.docs[a.to]||{rs:{}}).rs[a.id];if(r!==undefined)now[a.id]=r}
-  if(knownAcc)for(const a of d.acc)if(now[a.id]!==undefined&&knownAcc[a.id]===undefined)toast(now[a.id]?`จับโป๊ะ${R.docs[a.to].name}ได้ รับไป 2 แต้ม`:`ทาย${R.docs[a.to].name}ผิด หัก 1 แต้ม`);
-  knownAcc=now;
-  if(after()||$('#sheet').open)return;
-  for(const p of people())for(const a of p.acc)if(a.to===d.id&&d.rs[a.id]===undefined){buzz([60,60,60]);return sheetAccused(p,a)}}
 
 /* ---------- ชิ้นส่วนหน้าจอ ---------- */
 const hue=d=>Object.values(R.docs).sort((a,b)=>a.t-b.t||(a.id<b.id?-1:1)).indexOf(R.docs[d.id])%8;
@@ -109,38 +106,39 @@ function wheel(){
   const p=people(),n=Math.max(8,p.length);let spokes='';for(let i=0;i<n;i++){const a=i/n*Math.PI*2;spokes+=`M50 50L${(50+41*Math.sin(a)).toFixed(2)} ${(50-41*Math.cos(a)).toFixed(2)}`}
   return `<div class="wheel"><div class="spin"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="var(--line)"><path d="${spokes}" stroke-width=".8"/><circle cx="50" cy="50" r="41" stroke="var(--gold)" stroke-width="1.6"/><circle cx="50" cy="50" r="34" stroke-width=".8"/></g></svg>${Array.from({length:n},(_,i)=>`<div class="seat" style="--a:${(i*360/n).toFixed(2)}deg"><div class="cab"><span><em>${p[i]?face(p[i],isOn(p[i].id)?'':'off'):'<span class="empty" style="display:block"></span>'}</em></span></div></div>`).join('')}</div><div class="hub"><strong>${p.length}</strong>คนในวง</div></div>`}
 function vRoom(){
-  const rk=ranking(),tt=titles(),dn=d=>okMs(d).length;
-  if(after())return vResult(rk,tt);
+  const rk=ranking();
+  if(after())return vResult(rk,titles());
   return `<div class="stack big">${wheel()}<div class="stack"><button class="btn wide" data-a="invite">ชวนเพื่อนเข้าห้อง</button><button class="btn line wide" data-a="rules">อ่านกติกา</button></div>
-  <section><h2>คะแนนตอนนี้</h2><ol class="list">${rk.map(({d,p})=>`<li>${face(d,'s'+(isOn(d.id)?'':' off'))}<span class="nm">${esc(d.name)}${d.id===R.id?' (คุณ)':''}<small>ทำภารกิจแล้ว ${dn(d)} ข้อ${(tt[d.id]||[]).length?` ชนะโหวต ${tt[d.id].length} ครั้ง`:''}</small></span><span class="pts">${p}</span></li>`).join('')}</ol></section>
+  <section><h2>คะแนนตอนนี้</h2><ol class="list">${rk.map(({d,p})=>`<li>${face(d,'s'+(isOn(d.id)?'':' off'))}<span class="nm">${esc(d.name)}${d.id===R.id?' (คุณ)':''}<small>ภารกิจ ${okMs(d).length} ข้อ โหวตตรง ${votePts(d)} ข้อ</small></span><span class="pts">${p}</span></li>`).join('')}</ol></section>
   <p class="soft small">เปิดหน้านี้ไว้ก่อนเที่ยงคืนสัก 1 นาที ทุกเครื่องจะนับถอยหลังพร้อมกัน</p>
   <button class="btn line slim" data-a="more">ตั้งค่าห้อง</button></div>`}
 const canKick=d=>score(d)===0&&!isOn(d.id);
 const asTitle=t=>t.startsWith('ใคร')?'คนที่'+t.slice(3):t;
 function vResult(rk,tt){
-  const top=rk.length&&rk[0].p>0?rk[0]:null,tie=top&&rk[1]&&rk[1].p===top.p?TIE[[1,2,3,4].find(i=>top.k[i]!==rk[1].k[i])-1]:'';
+  const top=rk.length&&rk[0].p>0?rk[0]:null,tie=top&&rk[1]&&rk[1].p===top.p?TIE[[1,2].find(i=>top.k[i]!==rk[1].k[i])-1]:'';
   return `<div class="stack big"><section class="win"><h1>${top?'แชมป์ปี 2026':'ปิดงานวัด'}</h1>${top?`${face(top.d)}<h2>${esc(top.d.name)}</h2><p>${top.p} แต้ม</p>${tie?`<p class="soft">แต้มเท่ากับ${esc(rk[1].d.name)} ตัดสินด้วย${tie}</p>`:''}`:'<p>ไม่มีใครได้แต้ม ปีนี้จึงไม่มีแชมป์</p>'}</section>
   <button class="btn wide" data-a="tab" data-v="ft">${me().f<0?'ไปเขย่าเซียมซีปี 2027':'ดูใบเซียมซีของฉัน'}</button>
   ${Object.keys(tt).length?`<section><h2>ตำแหน่งประจำปีของวง</h2><ul class="list">${people().filter(d=>tt[d.id]).map(d=>`<li>${face(d,'s')}<span class="nm">${esc(d.name)}${tt[d.id].slice(-4).map(n=>`<small>${esc(asTitle(qText(n)))}</small>`).join('')}</span></li>`).join('')}</ul></section>`:''}
-  <section><h2>เปิดโปงภารกิจลับ</h2><ul class="list">${rk.map(({d,p})=>{const a=d.ms.filter(m=>m.s!==3).sort((x,y)=>(y.s===1)-(x.s===1));return `<li>${face(d,'s')}<span class="nm">${esc(d.name)}${a.map(m=>`<small>${m.s===1?'สำเร็จ':m.s===2?'โดนจับได้':'ยังไม่ได้ทำ'}: ${esc(mText(m))}</small>`).join('')}</span><span class="pts">${p}</span></li>`}).join('')}</ul></section>
+  <section><h2>เปิดโปงภารกิจลับ</h2><ul class="list">${rk.map(({d,p})=>{const a=d.ms.filter(m=>m.s!==3).sort((x,y)=>(y.s===1)-(x.s===1));return `<li>${face(d,'s')}<span class="nm">${esc(d.name)}<small>โหวตตรง: ${votePts(d)} ข้อ</small>${a.map(m=>`<small>${m.s===1?'สำเร็จ':'ยังไม่ได้ทำ'}: ${esc(mText(m))}</small>`).join('')}</span><span class="pts">${p}</span></li>`}).join('')}</ul></section>
   <button class="btn line slim" data-a="again">ดูพลุอีกรอบ</button>${DEMO?'<button class="btn line slim" data-a="leave">จบการลอง กลับหน้าแรก</button>':''}</div>`}
 function vVote(){
   const s=R.s,p=people();
-  if(!s.n)return `<div class="stack big"><div class="booth"><h2>โหวตลับ<br>ใครในวงนี้กันแน่</h2></div><p>คำถามขึ้นทุกเครื่องพร้อมกัน แอบโหวตคนละเสียง พอครบทุกคนระบบเฉลยให้เอง บอกแค่ว่าใครโดนกี่เสียง ไม่บอกว่าใครโหวต ข้อนี้เล่นขำ ๆ ไม่คิดแต้ม</p><button class="btn wide" data-a="next">เริ่มข้อแรก</button>${p.length<3?'<p class="soft small">สนุกขึ้นเมื่อมี 3 คนขึ้นไป</p>':''}</div>`;
-  const booth=`<div class="booth"><p>ข้อที่ ${s.n}</p><h2>${esc(qText(s.n))}</h2></div>`;
+  if(!s.n)return `<div class="stack big"><div class="booth"><h2>โหวตลับ<br>ใครในวงนี้กันแน่</h2></div><p>คำถามขึ้นทุกเครื่องพร้อมกัน เลือกคนที่คุณคิดว่าเพื่อนจะโหวตมากที่สุด ตรงกับคำตอบอันดับหนึ่งได้ 1 แต้ม คิดแต้ม 20 ข้อแรก</p><button class="btn wide" data-a="next">เริ่มข้อแรก</button>${p.length<3?'<p class="soft small">สนุกขึ้นเมื่อมี 3 คนขึ้นไป</p>':''}</div>`;
+  const booth=`<div class="booth"><p>ข้อที่ ${s.n} ${s.n>VMAX||(after()&&!scored(s.n))?'ไม่คิดแต้ม':'จาก '+VMAX}</p><h2>${esc(qText(s.n))}</h2></div>`;
   if(!s.st){const mine=me().votes[s.n],v=p.filter(d=>d.votes[s.n]).length;
     return `<div class="stack big">${booth}<div class="pick">${p.map(d=>`<button data-a="pick" data-v="${d.id}" aria-pressed="${mine===d.id}">${face(d,'s')}<span>${esc(d.name)}</span></button>`).join('')}</div>
-    <div class="row" style="justify-content:space-between"><span>โหวตแล้ว ${v} จาก ${p.length} คน</span>${v?`<button class="btn line slim" data-a="reveal">เฉลยเลย</button>`:`<button class="btn line slim" data-a="next">ข้ามข้อนี้</button>`}</div>${mine?'<p class="soft small">เปลี่ยนใจได้จนกว่าจะเฉลย</p>':''}</div>`}
-  const t=tally(s.n),sum=t.reduce((a,b)=>a+b[1],0),w=winners(s.n).map(i=>R.docs[i]);
-  return `<div class="stack big">${booth}${w.length?`<div class="win"><div class="row" style="justify-content:center">${w.map(d=>face(d)).join('')}</div><h2>${w.map(d=>esc(d.name)).join(' กับ ')}</h2></div><div class="stack" style="gap:8px">${t.map(([i,c])=>`<div class="bar" style="--p:${(c/sum).toFixed(3)};--pc:var(--c${hue(R.docs[i])})"><span>${esc(R.docs[i].name)}</span><span>${c} เสียง</span></div>`).join('')}</div>`:'<p>ข้อนี้ไม่มีใครโหวต</p>'}
+    <div class="row" style="justify-content:space-between"><span>โหวตแล้ว ${v} จาก ${p.length} คน</span>${v?`<button class="btn line slim" data-a="reveal">เฉลยเลย</button>`:`<button class="btn line slim" data-a="next">ข้ามข้อนี้</button>`}</div><p class="soft small">${mine?'เปลี่ยนใจได้จนกว่าจะเฉลย':'เลือกคนที่คิดว่าเพื่อนจะโหวตมากที่สุด'}</p></div>`}
+  const t=tally(s.n),sum=t.reduce((a,b)=>a+b[1],0),w=winners(s.n).map(i=>R.docs[i]),mine=me().votes[s.n];
+  const got=s.n>VMAX?'ครบ '+VMAX+' ข้อแล้ว ข้อนี้ไม่คิดแต้ม':!scored(s.n)?'เลยเที่ยงคืนแล้ว ข้อนี้ไม่คิดแต้ม':t.length&&t[0][1]<2?'ไม่มีใครตอบตรงกัน ข้อนี้ไม่มีแต้ม':hit(me(),s.n)?'คุณทายตรง ได้ 1 แต้ม':mine?'คุณทายไม่ตรง ข้อนี้ไม่ได้แต้ม':'คุณไม่ได้โหวตข้อนี้';
+  return `<div class="stack big">${booth}${w.length?`<div class="win"><div class="row" style="justify-content:center">${w.map(d=>face(d)).join('')}</div><h2>${w.map(d=>esc(d.name)).join(' กับ ')}</h2></div><div class="stack" style="gap:8px">${t.map(([i,c])=>`<div class="bar" style="--p:${(c/sum).toFixed(3)};--pc:var(--c${hue(R.docs[i])})"><span>${esc(R.docs[i].name)}</span><span>${c} เสียง</span></div>`).join('')}</div><p class="got">${got}</p>`:'<p>ข้อนี้ไม่มีใครโหวต</p>'}
   <button class="btn wide" data-a="next">ข้อต่อไป</button><button class="btn line wide" data-a="ask">ตั้งคำถามเอง</button></div>`}
 function vMs(){
   const d=me();
   if(after())return `<div class="stack big"><h1>หมดเวลาแอบ</h1><p>ภารกิจทั้งหมดถูกเปิดโปงแล้ว ไปดูว่าใครทำอะไรไว้บ้าง</p><button class="btn wide" data-a="tab" data-v="room">ดูผลประกาศ</button></div>`;
-  const o=openMs(d),others=people().filter(x=>x.id!==d.id);
+  const o=openMs(d);
   return `<div class="stack big"><div class="stack"><h1>ภารกิจลับ</h1><p>มีแค่คุณที่เห็น ทำให้เนียนแล้วกดรับแต้ม แตะตั๋วเพื่อแอบดู มันจะพับกลับเองใน 12 วินาที</p></div>
   <div class="stack">${o.map(({m,i},j)=>{const pt=M[m.k][1];return peek===i?`<div class="tk"><div class="hd"><b>ตั๋วใบที่ ${j+1}</b><span>${pt} แต้ม</span></div><p class="tx">${esc(mText(m))}</p><div class="ft"><button class="btn slim" data-a="done" data-v="${i}">ทำสำเร็จแล้ว</button>${d.sw>0?`<button class="btn slim oncream" data-a="swap" data-v="${i}">เปลี่ยน (เหลือ ${d.sw})</button>`:''}</div></div>`:`<button class="tk" data-a="peek" data-v="${i}"><span class="hd"><b>ตั๋วใบที่ ${j+1}</b><span>${pt} แต้ม</span></span>แตะเพื่อแอบดู</button>`}).join('')}</div>
-  <section class="stack"><h2>จับโป๊ะเพื่อน</h2><p>สงสัยว่าใครกำลังทำภารกิจอยู่ เลือกชื่อเลย ทายถูกได้ 2 แต้ม ทายผิดโดนหัก 1</p>${others.length?`<div class="pick">${others.map(x=>`<button data-a="acc" data-v="${x.id}">${face(x,'s')}<span>${esc(x.name)}</span></button>`).join('')}</div>`:'<p class="soft">ยังไม่มีเพื่อนในห้อง</p>'}</section></div>`}
+</div>`}
 function vFt(){
   const d=me(),cup=`<div class="cup" id="cup" aria-hidden="true">${[[28,-14],[46,-6],[64,1],[82,8],[104,15]].map(([l,r])=>`<i style="left:${l}px;transform:rotate(${r}deg)"></i>`).join('')}</div>`;
   if(!after())return `<div class="stack big" style="text-align:center"><h1>เซียมซี 2027</h1>${cup}<p>กระบอกยังไม่เปิดให้เขย่า รอเที่ยงคืนตรง แล้วกลับมาเขย่ารับใบทำนายปี 2027 ของตัวเอง</p></div>`;
@@ -153,8 +151,7 @@ function render(){
   if(!me()||joining){renderJoinList();return}
   document.body.classList.remove('bare');$('#top').hidden=$('#tabs').hidden=false;
   autoReveal();renderTop();renderTabs();
-  if(!swing)paint($('#main'),{room:vRoom,vote:vVote,ms:vMs,ft:vFt}[tab]());
-  watchAcc()}
+  if(!swing)paint($('#main'),{room:vRoom,vote:vVote,ms:vMs,ft:vFt}[tab]())}
 
 /* ---------- เข้าห้อง ---------- */
 function landing(){
@@ -170,7 +167,7 @@ function joinScreen(){
   $('#joinf').onsubmit=e=>{e.preventDefault();const name=$('#namei').value.trim().replace(/\s+/g,' ');if(!name)return;
     if(people().some(d=>d.name===name)){toast('มีคนใช้ชื่อนี้แล้ว ถ้าเป็นคุณให้แตะชื่อด้านล่าง');return}
     const used=people().map(d=>d.c),free=[0,1,2,3,4,5,6,7].filter(c=>!used.includes(c)),pool=free.length?free:[0,1,2,3,4,5,6,7];
-    const d={id:rid(10),name:[...name].slice(0,16).join(''),c:pool[Math.floor(Math.random()*pool.length)],v:1,t:Date.now(),votes:{},ms:[],sw:5,acc:[],rs:{},f:-1,gone:false};
+    const d={id:rid(10),name:[...name].slice(0,16).join(''),c:pool[Math.floor(Math.random()*pool.length)],v:1,t:Date.now(),votes:{},ms:[],sw:5,f:-1,gone:false};
     R.id=d.id;R.docs[d.id]=d;deal(d);enter()};
   renderJoinList()}
 function renderJoinList(){const w=$('#who');if(w)paint(w,people().length?`<p style="margin-bottom:8px">เคยเข้าห้องนี้แล้ว แตะชื่อตัวเองเพื่อกลับเข้ามา</p><div class="pick">${people().map(d=>`<button data-a="iam" data-v="${d.id}">${face(d,'s')}<span>${esc(d.name)}</span></button>`).join('')}</div>`:`<p class="soft small">${net&&net.up?'ยังไม่มีใครในห้อง คุณมาคนแรก':'กำลังต่อห้องกลาง'}</p>`)}
@@ -184,11 +181,9 @@ sheet.addEventListener('click',e=>{if(e.target===sheet&&!sheet._lock)sheet.close
 sheet.addEventListener('close',()=>{sheet.innerHTML='';queue()});
 const closeBtn='<button class="btn line wide" data-a="close">ปิด</button>';
 function sheetInvite(){show(`<div class="stack"><h2>ให้เพื่อนสแกน</h2><div class="qr" style="color:var(--ink)">${qrSvg(link())}</div><p class="code">${esc(R.code)}</p><button class="btn wide" data-a="share">ส่งลิงก์ให้เพื่อน</button><button class="btn line wide" data-a="copy">คัดลอกลิงก์</button>${closeBtn}</div>`)}
-function sheetAccused(p,a,open){const d=me();if(!open)return show(`<div class="stack"><h2>${esc(p.name)} จับโป๊ะคุณ</h2><p>ให้${esc(p.name)}พูดออกมาก่อนว่าคิดว่าคุณแอบทำอะไรอยู่ แล้วหันจอหนีก่อนเปิดดูตั๋วของตัวเอง</p><button class="btn wide" data-a="ready" data-v="${esc(p.id)}" data-w="${esc(a.id)}">เปิดตั๋วของฉัน</button></div>`,true);
-  show(`<div class="stack"><h2>ทายถูกไหม</h2><p>ถ้าตรงกับตั๋วใบไหน แตะใบนั้นตามจริง</p>${openMs(d).map(({m,i})=>`<button class="tk" data-a="caught" data-v="${i}" data-w="${esc(a.id)}">${esc(mText(m))}</button>`).join('')}<button class="btn wide" data-a="wrong" data-w="${esc(a.id)}">ทายผิด รอดตัว</button></div>`,true)}
-function sheetRules(){show(`<div class="stack"><h2 tabindex="-1" autofocus>กติกา</h2><p>แต้มเยอะสุดตอนเที่ยงคืนเป็นแชมป์ มีคนเดียว</p><ul class="rules"><li><b>ภารกิจ</b> มีตั๋วลับคนละ 3 ใบ ห้ามบอกใคร ทำสำเร็จแล้วกดรับแต้ม ได้ใบใหม่มาแทน</li><li><b>จับโป๊ะ</b> กดชื่อเพื่อน แล้วพูดว่าเขาแอบทำอะไร ทายถูกได้ 2 แต้ม ผิดหัก 1</li><li><b>โหวตลับ</b> เล่นขำ ๆ ไม่คิดแต้ม</li><li><b>แต้มเท่ากัน</b> เกมดูจำนวนภารกิจ จับโป๊ะ แล้วชนะโหวต ถ้ายังเท่ากันจับสลาก</li><li><b>เชื่อใจกัน</b> ทำจริงค่อยกด โดนจับถูกก็ยอมรับ ตอนจบทุกคนเห็นภารกิจของกันหมด</li></ul><button class="btn wide" data-a="close">เข้าใจแล้ว</button></div>`)}
+function sheetRules(){show(`<div class="stack"><h2 tabindex="-1" autofocus>กติกา</h2><p>แต้มเยอะสุดตอนเที่ยงคืนเป็นแชมป์ มีคนเดียว</p><ul class="rules"><li><b>ภารกิจ</b> มีตั๋วลับคนละ 3 ใบ ห้ามบอกใคร ทำสำเร็จแล้วกดรับแต้ม ได้ใบใหม่มาแทน</li><li><b>โหวตลับ</b> เลือกคนที่คิดว่าเพื่อนจะโหวตมากที่สุด ทายตรงได้ 1 แต้ม คิดแต้ม 20 ข้อแรก</li><li><b>แต้มเท่ากัน</b> ใครทำภารกิจมากกว่าชนะ ถ้ายังเท่ากันเกมจับสลาก</li><li><b>เชื่อใจกัน</b> ทำจริงค่อยกด ตอนจบทุกคนเห็นภารกิจของกันหมด</li></ul><button class="btn wide" data-a="close">เข้าใจแล้ว</button></div>`)}
 /* ขึ้นให้อ่านเองครั้งเดียวต่อเครื่องต่อห้อง ห้องทดลองและหลังเที่ยงคืนไม่ขึ้น */
-function firstRules(){if(R.rd||DEMO||MID-Date.now()<30000)return;R.rd=true;save();sheetRules()}
+function firstRules(){if(R.rd===2||DEMO||MID-Date.now()<30000)return;R.rd=2;save();sheetRules()}
 function sheetMore(){const off=people().filter(d=>d.id!==R.id&&canKick(d));show(`<div class="stack"><h2>ตั้งค่าห้อง</h2><p class="soft">ห้อง ${esc(R.code)}</p>${off.length?`<p>เอาชื่อที่เข้าซ้ำหรือไม่ได้มาออก คนที่มีแต้มแล้วเอาออกไม่ได้</p><ul class="list">${off.map(d=>`<li>${face(d,'s')}<span class="nm">${esc(d.name)}</span><button class="btn line slim" data-a="kick" data-v="${d.id}">เอาออก</button></li>`).join('')}</ul>`:''}<button class="btn line wide" data-a="leave">ออกจากห้องนี้</button>${closeBtn}</div>`)}
 
 /* ---------- ปุ่ม ---------- */
@@ -199,21 +194,15 @@ const A={
   close(){sheet.close()},invite(){sheetInvite()},more(){sheetMore()},rules(){sheetRules()},
   async share(){const u=link();if(navigator.share)try{await navigator.share({title:'งานวัดเที่ยงคืน 2027',text:'เข้าห้องเล่นเกมสิ้นปีด้วยกัน',url:u})}catch(e){if(e.name!=='AbortError')A.copy()}else A.copy()},
   async copy(){const u=link();try{await navigator.clipboard.writeText(u);toast('คัดลอกลิงก์แล้ว วางในแชตได้เลย')}catch(e){prompt('คัดลอกลิงก์นี้',u)}},
-  next(){if(R.s.n&&!R.s.st&&people().some(d=>d.votes[R.s.n]))return;setS({n:R.s.n+1,st:0,cu:{...R.s.cu}})},
+  next(){if(R.s.n&&!R.s.st&&people().some(d=>d.votes[R.s.n]))return;setS({n:R.s.n+1,st:0,r:R.s.r,cu:{...R.s.cu}})},
   pick(v){if(R.s.st)return;const n=R.s.n;upd(d=>{d.votes[n]=v});buzz(20)},
-  reveal(){if(R.s.n)setS({...R.s,st:1})},
+  reveal(){if(R.s.n)openVote()},
   ask(){show(`<form id="askf" class="stack"><h2>ตั้งคำถามเอง</h2><div><label for="aski">คำถามที่ตอบเป็นชื่อคนในวง</label><input id="aski" maxlength="80" autocomplete="off" value="ใคร"></div><button class="btn wide">ถามทั้งวง</button>${closeBtn.replace('data-a','type="button" data-a')}</form>`);const i=$('#aski');i.focus();i.setSelectionRange(3,3);
-    $('#askf').onsubmit=e=>{e.preventDefault();const t=i.value.trim();if(t.length<6)return toast('พิมพ์คำถามให้ยาวกว่านี้อีกนิด');if(!R.s.st)return sheet.close();setS({n:R.s.n+1,st:0,cu:{...R.s.cu,[R.s.n+1]:t}});sheet.close()}},
+    $('#askf').onsubmit=e=>{e.preventDefault();const t=i.value.trim();if(t.length<6)return toast('พิมพ์คำถามให้ยาวกว่านี้อีกนิด');if(!R.s.st)return sheet.close();setS({n:R.s.n+1,st:0,r:R.s.r,cu:{...R.s.cu,[R.s.n+1]:t}});sheet.close()}},
   peek(v){peek=+v;render();clearTimeout(A._p);A._p=setTimeout(()=>{peek=-1;render()},12000)},
   done(v){const i=+v,d=me();if(!d.ms[i]||d.ms[i].s||after())return;peek=-1;upd(d=>{d.ms[i].s=1;draw(d)});const len=me().ms.length;buzz(30);
     toast(`ได้ ${M[d.ms[i].k][1]} แต้ม มีตั๋วใบใหม่มาแทนแล้ว`,['เลิกทำ',()=>{const x=me();if(!after()&&x.ms.length===len&&x.ms[len-1].s===0)upd(d=>{d.ms.pop();d.ms[i].s=0})}])},
   swap(v){const i=+v,d=me();if(!d.ms[i]||d.ms[i].s||d.sw<1)return;upd(d=>{d.ms[i].s=3;d.sw--;draw(d)});peek=me().ms.length-1;render()},
-  acc(v){const x=R.docs[v];if(!x)return;if(me().acc.some(a=>a.to===v&&x.rs[a.id]===undefined))return toast(`รอ${x.name}ตอบครั้งก่อนอยู่`);
-    show(`<div class="stack"><h2>จับโป๊ะ${esc(x.name)}</h2><p>กดส่ง แล้วหันไปบอก${esc(x.name)}เลยว่าคิดว่าแอบทำภารกิจอะไรอยู่ คำถามจะเด้งบนเครื่องของ${esc(x.name)}</p><button class="btn wide" data-a="accgo" data-v="${esc(v)}">ส่งคำจับโป๊ะ</button>${closeBtn}</div>`)},
-  accgo(v){upd(d=>d.acc.push({id:rid(8),to:v}));sheet.close();toast('ส่งแล้ว รอเจ้าตัวตอบตามจริง')},
-  ready(v,w){const p=R.docs[v];if(p)sheetAccused(p,{id:w},true)},
-  caught(v,w){upd(d=>{const i=+v;if(d.ms[i]&&!d.ms[i].s){d.ms[i].s=2;draw(d)}d.rs[w]=1});sheet.close();toast('โดนจับได้ ได้ตั๋วใบใหม่แทนแล้ว')},
-  wrong(v,w){upd(d=>{d.rs[w]=0});sheet.close()},
   kick(v){const d=R.docs[v];if(!d||!canKick(d))return;d.gone=true;d.v++;net.send('p/'+v,d,true);changed();sheetMore()},
   leave(){upd(d=>{d.gone=true});R.id=null;save();if(LS.get('mf:last')===R.code)LS.set('mf:last',null);sheet.close();setTimeout(()=>{location.href=location.pathname},600)},
   shake(){askMotion();doShake()},card(){makeCard()},again(){newYear(true)},ovgo(){closeOv();tab='room';render();scrollTo(0,0)}};
@@ -274,7 +263,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 /* ---------- เริ่ม ---------- */
 async function boot(){
   const code=cleanCode(decodeURIComponent(location.hash.slice(1)));if(code.length!==8)return landing();
-  const old=LS.get('mf:'+code)||{};R={code,id:old.id||null,docs:{},s:cleanS(old.s)||{n:0,st:0,cu:{}},seen:!!old.seen,rd:!!old.rd};
+  const old=LS.get('mf:'+code)||{};R={code,id:old.id||null,docs:{},s:cleanS(old.s)||{n:0,st:0,r:0,cu:{}},seen:!!old.seen,rd:old.rd};
   for(const d of Object.values(obj(old.docs))){const k=cleanDoc(d);if(k)R.docs[k.id]=k}
   deck=shuffle(Q.keys(),seedRng(code));net=new Net(code,handlers);
   if(!window.crypto||!crypto.subtle){$('#main').innerHTML='<p>เบราว์เซอร์นี้เล่นไม่ได้ ลองเปิดด้วย Chrome หรือ Safari</p>';return}

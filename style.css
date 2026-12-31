@@ -74,7 +74,7 @@ label{font-weight:600;display:block;margin-bottom:6px}
 .list .nm small{display:block;font-weight:400;color:var(--soft);font-size:15px}
 .pts{font-family:var(--disp);font-size:30px;line-height:1;color:var(--gold)}
 
-.rules{margin:0;padding-left:22px;display:grid;gap:6px}.rules li::marker{color:var(--gold)}.rules b{color:var(--gold)}dialog h2:focus{outline:0}
+.rules{margin:0;padding-left:22px;display:grid;gap:6px}.rules li::marker{color:var(--gold)}.rules b{color:var(--gold)}.got{font-weight:700;text-align:center}dialog h2:focus{outline:0}
 /* ซุ้มโหวต */
 .booth{background:var(--red);border-radius:0 0 18px 18px;padding:46px 20px 24px;position:relative;text-align:center}
 .booth::before{content:"";position:absolute;left:-6px;right:-6px;top:0;height:30px;background:repeating-linear-gradient(90deg,var(--cream) 0 26px,var(--redhi) 26px 52px);border-radius:8px 8px 0 0;-webkit-mask:radial-gradient(circle at 13px 17px,var(--mask) 13px,transparent 13.5px) 0 0/26px 30px,linear-gradient(var(--mask),var(--mask)) 0 0/100% 17px no-repeat;mask:radial-gradient(circle at 13px 17px,var(--mask) 13px,transparent 13.5px) 0 0/26px 30px,linear-gradient(var(--mask),var(--mask)) 0 0/100% 17px no-repeat}
